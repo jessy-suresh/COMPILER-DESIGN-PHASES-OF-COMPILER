@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Compiler Phases Visualizer</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#0a0c10;
+  --panel:#0f1218;
+  --card:#141820;
+  --border:#1e2530;
+  --border2:#252e3d;
+  --accent:#00d4ff;
+  --accent2:#7c3aed;
+  --accent3:#10b981;
+  --accent4:#f59e0b;
+  --accent5:#ef4444;
+  --accent6:#ec4899;
+  --text:#e2e8f0;
+  --text2:#8892a4;
+  --text3:#4a5568;
+  --mono:'JetBrains Mono',monospace;
+  --sans:'Syne',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--mono)}
+body{display:flex;flex-direction:column;min-height:100vh}
+
+/* Grid bg */
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;
+  background-image:
+    linear-gradient(var(--border) 1px,transparent 1px),
+    linear-gradient(90deg,var(--border) 1px,transparent 1px);
+  background-size:40px 40px;
+  opacity:.4;pointer-events:none;
+}
+
+/* Glow blobs */
+.blob{position:fixed;border-radius:50%;filter:blur(120px);opacity:.08;pointer-events:none;z-index:0}
+.blob1{width:500px;height:500px;background:var(--accent);top:-200px;left:-100px}
+.blob2{width:400px;height:400px;background:var(--accent2);bottom:-150px;right:-100px}
+.blob3{width:300px;height:300px;background:var(--accent3);top:40%;left:50%;transform:translateX(-50%)}
+
+/* Header */
+header{position:relative;z-index:10;padding:1.5rem 2rem 1rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:1.5rem;background:rgba(10,12,16,.8);backdrop-filter:blur(12px)}
+.logo{display:flex;align-items:center;gap:.75rem}
+.logo-icon{width:36px;height:36px;position:relative;flex-shrink:0}
+.logo-icon svg{width:100%;height:100%}
+.logo-text{font-family:var(--sans);font-size:1.25rem;font-weight:800;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-.02em}
+.logo-sub{font-size:.7rem;color:var(--text3);letter-spacing:.15em;text-transform:uppercase;margin-top:2px}
+header nav{margin-left:auto;display:flex;gap:1.5rem;font-size:.75rem;letter-spacing:.08em;color:var(--text2)}
+header nav a{color:var(--text2);text-decoration:none;transition:color .2s}
+header nav a:hover{color:var(--accent)}
+.version-badge{margin-left:.5rem;background:rgba(0,212,255,.08);color:var(--accent);border:1px solid rgba(0,212,255,.2);border-radius:4px;padding:2px 8px;font-size:.65rem;letter-spacing:.1em}
+
+/* Layout */
+.layout{position:relative;z-index:5;display:grid;grid-template-columns:420px 1fr;height:calc(100vh - 65px);overflow:hidden}
+
+/* Left panel */
+.left-panel{border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;background:rgba(15,18,24,.6)}
+.editor-header{padding:1rem 1.25rem .75rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.editor-label{font-size:.7rem;letter-spacing:.15em;text-transform:uppercase;color:var(--text3);font-family:var(--sans)}
+.dot-group{display:flex;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%}
+.dot-r{background:#ef4444}.dot-y{background:#f59e0b}.dot-g{background:#10b981}
+
+.editor-wrap{position:relative;flex:1;overflow:hidden}
+.line-nums{position:absolute;left:0;top:0;bottom:0;width:40px;padding:1rem 0;font-size:.75rem;line-height:1.6;color:var(--text3);text-align:right;padding-right:10px;user-select:none;overflow:hidden;z-index:2;background:rgba(15,18,24,.9)}
+#src{position:absolute;inset:0;left:40px;background:transparent;border:none;outline:none;resize:none;font-family:var(--mono);font-size:.8rem;line-height:1.6;color:var(--text);padding:1rem;padding-left:.75rem;overflow-y:auto;white-space:pre;z-index:1;caret-color:var(--accent)}
+#src::selection{background:rgba(0,212,255,.15)}
+#src::placeholder{color:var(--text3)}
+
+.bottom-bar{border-top:1px solid var(--border);padding:.75rem 1.25rem;display:flex;align-items:center;gap:.75rem;flex-shrink:0;background:rgba(10,12,16,.8)}
+.compile-btn{flex:1;padding:.6rem 1rem;background:linear-gradient(135deg,var(--accent),#0099bb);color:#000;font-family:var(--mono);font-size:.8rem;font-weight:700;letter-spacing:.05em;border:none;border-radius:6px;cursor:pointer;transition:all .2s;text-transform:uppercase}
+.compile-btn:hover{transform:translateY(-1px);box-shadow:0 4px 20px rgba(0,212,255,.3)}
+.compile-btn:active{transform:translateY(0)}
+.compile-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.examples-btn{padding:.6rem .9rem;background:var(--card);color:var(--text2);font-family:var(--mono);font-size:.75rem;border:1px solid var(--border2);border-radius:6px;cursor:pointer;transition:all .2s}
+.examples-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* Sample menu */
+.samples-menu{position:absolute;bottom:calc(100% + 8px);left:1.25rem;background:var(--panel);border:1px solid var(--border2);border-radius:8px;padding:.5rem;min-width:260px;z-index:100;box-shadow:0 8px 32px rgba(0,0,0,.4);display:none}
+.samples-menu.open{display:block}
+.sample-item{display:block;width:100%;text-align:left;background:none;border:none;color:var(--text2);font-family:var(--mono);font-size:.75rem;padding:.5rem .75rem;cursor:pointer;border-radius:4px;line-height:1.4}
+.sample-item:hover{background:rgba(0,212,255,.06);color:var(--accent)}
+.sample-item strong{display:block;color:var(--text);font-weight:500;margin-bottom:2px}
+
+/* Right panel */
+.right-panel{overflow-y:auto;background:rgba(10,12,16,.4)}
+.right-panel::-webkit-scrollbar{width:4px}
+.right-panel::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+
+.phases-header{padding:1rem 1.5rem .75rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:1rem;position:sticky;top:0;z-index:20;background:rgba(10,12,16,.95);backdrop-filter:blur(8px)}
+.phases-title{font-family:var(--sans);font-size:.8rem;font-weight:600;color:var(--text2);letter-spacing:.1em;text-transform:uppercase}
+.phase-pills{display:flex;gap:.4rem;flex-wrap:wrap}
+.ph-pill{padding:2px 10px;border-radius:20px;font-size:.65rem;letter-spacing:.06em;cursor:pointer;border:1px solid transparent;transition:all .2s;font-family:var(--sans);font-weight:600}
+
+/* Phase blocks */
+.phases-body{padding:1.25rem;display:flex;flex-direction:column;gap:.75rem}
+.phase-card{border-radius:10px;overflow:hidden;border:1px solid var(--border);transition:border-color .2s}
+.phase-card:hover{border-color:var(--border2)}
+.phase-head{display:flex;align-items:center;gap:.75rem;padding:.75rem 1rem;cursor:pointer;user-select:none;background:var(--panel)}
+.phase-head:hover{background:var(--card)}
+.ph-num{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:700;font-family:var(--sans);flex-shrink:0}
+.ph-name{font-family:var(--sans);font-weight:700;font-size:.85rem;flex:1}
+.ph-desc{font-size:.7rem;color:var(--text3);font-family:var(--mono);white-space:nowrap;margin-left:auto;padding-right:.5rem}
+.ph-arrow{color:var(--text3);font-size:.65rem;transition:transform .25s;flex-shrink:0}
+.ph-arrow.open{transform:rotate(90deg)}
+.phase-body-inner{display:none;background:var(--card);border-top:1px solid var(--border);padding:1rem}
+.phase-body-inner.open{display:block}
+
+/* Colors per phase */
+.ph1 .ph-num{background:rgba(0,212,255,.12);color:var(--accent)}
+.ph1 .ph-name{color:var(--accent)}
+.ph1{border-color:rgba(0,212,255,.15)}
+.ph1:hover,.ph1.active{border-color:rgba(0,212,255,.35)}
+
+.ph2 .ph-num{background:rgba(124,58,237,.12);color:var(--accent2)}
+.ph2 .ph-name{color:var(--accent2)}
+.ph2{border-color:rgba(124,58,237,.15)}
+.ph2:hover,.ph2.active{border-color:rgba(124,58,237,.35)}
+
+.ph3 .ph-num{background:rgba(16,185,129,.12);color:var(--accent3)}
+.ph3 .ph-name{color:var(--accent3)}
+.ph3{border-color:rgba(16,185,129,.15)}
+.ph3:hover,.ph3.active{border-color:rgba(16,185,129,.35)}
+
+.ph4 .ph-num{background:rgba(245,158,11,.12);color:var(--accent4)}
+.ph4 .ph-name{color:var(--accent4)}
+.ph4{border-color:rgba(245,158,11,.15)}
+.ph4:hover,.ph4.active{border-color:rgba(245,158,11,.35)}
+
+.ph5 .ph-num{background:rgba(236,72,153,.12);color:var(--accent6)}
+.ph5 .ph-name{color:var(--accent6)}
+.ph5{border-color:rgba(236,72,153,.15)}
+.ph5:hover,.ph5.active{border-color:rgba(236,72,153,.35)}
+
+.ph6 .ph-num{background:rgba(239,68,68,.12);color:var(--accent5)}
+.ph6 .ph-name{color:var(--accent5)}
+.ph6{border-color:rgba(239,68,68,.15)}
+.ph6:hover,.ph6.active{border-color:rgba(239,68,68,.35)}
+
+/* Tokens */
+.section-label{font-size:.65rem;letter-spacing:.15em;text-transform:uppercase;color:var(--text3);font-family:var(--sans);font-weight:600;margin-bottom:.6rem}
+.token-wrap{display:flex;flex-wrap:wrap;gap:5px}
+.tok{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:4px;font-size:.72rem;font-family:var(--mono);border:1px solid transparent}
+.tok .tv{font-weight:500}
+.tok .sep{width:1px;height:10px;opacity:.3}
+.tok .tt{font-size:.6rem;opacity:.65;letter-spacing:.06em}
+
+.tok-kw{background:rgba(0,212,255,.08);border-color:rgba(0,212,255,.2);color:#67e8f9}
+.tok-id{background:rgba(16,185,129,.08);border-color:rgba(16,185,129,.2);color:#6ee7b7}
+.tok-num{background:rgba(245,158,11,.08);border-color:rgba(245,158,11,.2);color:#fcd34d}
+.tok-op{background:rgba(236,72,153,.08);border-color:rgba(236,72,153,.2);color:#f9a8d4}
+.tok-punc{background:rgba(148,163,184,.08);border-color:rgba(148,163,184,.15);color:#94a3b8}
+.tok-str{background:rgba(124,58,237,.08);border-color:rgba(124,58,237,.2);color:#c4b5fd}
+.tok-err{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.25);color:#fca5a5}
+
+/* AST */
+.ast-scroll{overflow:auto;background:rgba(0,0,0,.2);border-radius:6px;padding:.75rem}
+svg.ast-svg{display:block}
+
+/* Tables */
+.data-table{width:100%;border-collapse:collapse;font-size:.75rem;font-family:var(--mono)}
+.data-table th{font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);font-family:var(--sans);font-weight:600;padding:.5rem .75rem;border-bottom:1px solid var(--border2);text-align:left}
+.data-table td{padding:.5rem .75rem;border-bottom:1px solid var(--border);color:var(--text2);vertical-align:top}
+.data-table tr:last-child td{border-bottom:none}
+.data-table tr:hover td{background:rgba(255,255,255,.02);color:var(--text)}
+
+/* Code blocks */
+.code-pre{background:rgba(0,0,0,.3);border:1px solid var(--border);border-radius:6px;padding:.75rem 1rem;font-family:var(--mono);font-size:.75rem;line-height:1.7;overflow-x:auto;color:var(--text2);white-space:pre;max-height:320px;overflow-y:auto}
+.code-pre::-webkit-scrollbar{width:3px;height:3px}
+.code-pre::-webkit-scrollbar-thumb{background:var(--border2)}
+.line-num-code{display:inline-block;width:28px;color:var(--text3);user-select:none;font-size:.65rem}
+
+/* Tabs */
+.tab-row{display:flex;gap:4px;margin-bottom:.75rem;background:rgba(0,0,0,.2);padding:3px;border-radius:7px;width:fit-content}
+.tab-btn{padding:4px 14px;font-size:.7rem;font-family:var(--mono);letter-spacing:.04em;border:none;background:none;color:var(--text3);border-radius:5px;cursor:pointer;transition:all .2s}
+.tab-btn.active{background:var(--panel);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.tab-content{display:none}.tab-content.active{display:block}
+
+/* Badges */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:4px;font-size:.65rem;font-family:var(--sans);font-weight:600;letter-spacing:.06em}
+.badge-ok{background:rgba(16,185,129,.1);color:#6ee7b7;border:1px solid rgba(16,185,129,.2)}
+.badge-err{background:rgba(239,68,68,.1);color:#fca5a5;border:1px solid rgba(239,68,68,.2)}
+.badge-info{background:rgba(0,212,255,.08);color:#67e8f9;border:1px solid rgba(0,212,255,.15)}
+.badge-warn{background:rgba(245,158,11,.08);color:#fcd34d;border:1px solid rgba(245,158,11,.15)}
+
+.err-line{color:#fca5a5;font-size:.75rem;font-family:var(--mono);padding:.4rem .6rem;background:rgba(239,68,68,.06);border-left:2px solid #ef4444;border-radius:0 4px 4px 0;margin-top:.4rem}
+
+/* Optimization diff */
+.diff-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.diff-label{font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;font-family:var(--sans);font-weight:600;margin-bottom:.4rem}
+.diff-before .diff-label{color:#fca5a5}
+.diff-after .diff-label{color:#6ee7b7}
+
+/* Placeholder */
+.placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:200px;gap:.75rem;color:var(--text3);padding:2rem}
+.placeholder-icon{font-size:2rem;opacity:.3}
+.placeholder-text{font-size:.8rem;font-family:var(--sans);text-align:center}
+
+/* Status bar */
+.status-bar{position:fixed;bottom:0;left:0;right:0;z-index:50;background:rgba(10,12,16,.95);border-top:1px solid var(--border);padding:.3rem 1.5rem;display:flex;align-items:center;gap:1rem;font-size:.65rem;font-family:var(--mono);color:var(--text3)}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--text3)}
+.status-dot.ok{background:var(--accent3);box-shadow:0 0 6px var(--accent3)}
+.status-dot.err{background:var(--accent5);box-shadow:0 0 6px var(--accent5)}
+.status-dot.idle{background:var(--text3)}
+.status-sep{width:1px;height:10px;background:var(--border2)}
+
+/* Anim */
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.phase-card{animation:fadeIn .3s ease both}
+.phase-card:nth-child(1){animation-delay:.05s}
+.phase-card:nth-child(2){animation-delay:.1s}
+.phase-card:nth-child(3){animation-delay:.15s}
+.phase-card:nth-child(4){animation-delay:.2s}
+.phase-card:nth-child(5){animation-delay:.25s}
+.phase-card:nth-child(6){animation-delay:.3s}
+
+.sep{height:1px;background:var(--border);margin:.75rem 0}
+
+/* Responsive */
+@media(max-width:900px){
+  .layout{grid-template-columns:1fr;grid-template-rows:40vh 1fr}
+  .left-panel{border-right:none;border-bottom:1px solid var(--border)}
+}
+</style>
+</head>
+<body>
+
+<div class="blob blob1"></div>
+<div class="blob blob2"></div>
+<div class="blob blob3"></div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 36 36" fill="none">
+        <rect width="36" height="36" rx="8" fill="rgba(0,212,255,.08)" stroke="rgba(0,212,255,.2)" stroke-width="1"/>
+        <path d="M8 12h20M8 18h14M8 24h17" stroke="#00d4ff" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="26" cy="24" r="3" fill="rgba(124,58,237,.6)" stroke="#7c3aed" stroke-width="1"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-text">CompilerViz</div>
+      <div class="logo-sub">Compiler Phases Explorer</div>
+    </div>
+  </div>
+  <nav>
+    <a href="#">Docs</a>
+    <a href="#">Grammar</a>
+    <a href="#">About</a>
+    <span class="version-badge">v2.0</span>
+  </nav>
+</header>
+
+<div class="layout">
+  <!-- LEFT: Editor -->
+  <div class="left-panel">
+    <div class="editor-header">
+      <div class="dot-group"><div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div></div>
+      <div class="editor-label" style="margin:0 auto">source.c</div>
+    </div>
+    <div class="editor-wrap">
+      <div class="line-nums" id="lineNums">1</div>
+      <textarea id="src" spellcheck="false" placeholder="// Enter C-like source code here&#10;// Example:&#10;int x = 5 + 3 * 2;"></textarea>
+    </div>
+    <div class="bottom-bar" style="position:relative">
+      <div style="position:relative">
+        <button class="examples-btn" onclick="toggleSamples()">Examples ▾</button>
+        <div class="samples-menu" id="samplesMenu">
+          <button class="sample-item" onclick="loadSample('basic')"><strong>Basic expressions</strong>Variable declarations and arithmetic</button>
+          <button class="sample-item" onclick="loadSample('control')"><strong>Control flow</strong>if-else, while, for loops</button>
+          <button class="sample-item" onclick="loadSample('function')"><strong>Function calls</strong>User-defined functions with args</button>
+          <button class="sample-item" onclick="loadSample('complex')"><strong>Complex program</strong>Full program with mixed constructs</button>
+        </div>
+      </div>
+      <button class="compile-btn" onclick="compile()" id="compileBtn">⚡ Compile</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: Phases -->
+  <div class="right-panel" id="rightPanel">
+    <div class="phases-header">
+      <div class="phases-title">Compilation Phases</div>
+      <div class="phase-pills" id="phasePills"></div>
+    </div>
+    <div class="phases-body" id="phasesBody">
+      <div class="placeholder">
+        <div class="placeholder-icon">◈</div>
+        <div class="placeholder-text">Enter source code and click <strong style="color:var(--accent)">Compile</strong><br>to visualize all 6 compiler phases</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="status-bar">
+  <div class="status-dot idle" id="statusDot"></div>
+  <span id="statusText">Ready</span>
+  <div class="status-sep"></div>
+  <span id="statusTokens">—</span>
+  <div class="status-sep"></div>
+  <span id="statusLines">0 lines</span>
+  <div class="status-sep"></div>
+  <span style="margin-left:auto;color:var(--text3)">CompilerViz · Tamil Nadu Edition</span>
+</div>
+
+<script>
+const SAMPLES={
+  basic:`int x = 5 + 3 * 2;
+float y = 2.5;
+int z = x * 2;
+int result = z - y;`,
+  control:`int i = 0;
+int sum = 0;
+while (i < 10) {
+  sum = sum + i;
+  i = i + 1;
+}
+if (sum > 40) {
+  sum = sum - 5;
+} else {
+  sum = sum + 5;
+}`,
+  function:`int a = 10;
+int b = 20;
+int c = max(a, b);
+float pi = 3.14;
+float area = pi * a * a;
+return area;`,
+  complex:`int n = 100;
+float result = 0.0;
+int i = 0;
+for (i = 0; i < n; i = i + 1) {
+  result = result + i;
+}
+float avg = result / n;
+if (avg > 49) {
+  avg = avg * 2;
+}
+return avg;`
+};
+
+/* Line numbers */
+const srcEl=document.getElementById('src');
+const lineNums=document.getElementById('lineNums');
+function updateLines(){
+  const lines=srcEl.value.split('\n').length;
+  lineNums.textContent=Array.from({length:lines},(_,i)=>i+1).join('\n');
+  document.getElementById('statusLines').textContent=`${lines} lines`;
+}
+srcEl.addEventListener('input',updateLines);
+srcEl.addEventListener('scroll',()=>{lineNums.scrollTop=srcEl.scrollTop});
+updateLines();
+
+function toggleSamples(){document.getElementById('samplesMenu').classList.toggle('open')}
+document.addEventListener('click',e=>{if(!e.target.closest('.examples-btn')&&!e.target.closest('.samples-menu'))document.getElementById('samplesMenu').classList.remove('open')});
+function loadSample(k){srcEl.value=SAMPLES[k];updateLines();document.getElementById('samplesMenu').classList.remove('open');}
+
+/* ───── LEXER ───── */
+const TOKEN_META={
+  kw:  {label:'KEYWORD',    pattern:'letter (letter | digit)*  ∈ reserved_words'},
+  id:  {label:'IDENTIFIER', pattern:'letter (letter | digit | _)*'},
+  num: {label:'NUMBER',     pattern:'digit+ (. digit+)?'},
+  str: {label:'STRING',     pattern:'"(any char except ")*"'},
+  op:  {label:'OPERATOR',   pattern:'+ | - | * | / | = | < | > | ! | == | != | <= | >='},
+  punc:{label:'PUNCTUATION',pattern:'{ | } | ( | ) | [ | ] | , '},
+  sym: {label:'SYMBOL',     pattern:"# | ' | . | \" | ;"},
+  err: {label:'ERROR',      pattern:'(unrecognised character)'},
+};
+function tokenize(src){
+  const tokens=[];
+  const rules=[
+    {type:'kw', re:/\b(int|float|double|char|void|if|else|while|for|return|true|false|bool|string|max|min)\b/},
+    {type:'id', re:/[A-Za-z_][A-Za-z0-9_]*/},
+    {type:'num',re:/\d+\.?\d*/},
+    {type:'str',re:/"[^"]*"/},
+    {type:'op', re:/[+\-*\/=<>!&|]{1,2}/},
+    {type:'sym',re:/[#'.";]/},
+    {type:'punc',re:/[{}()\[\],]/},
+    {type:'ws', re:/\s+/},
+  ];
+  let i=0;
+  while(i<src.length){
+    let matched=false;
+    for(const r of rules){
+      const m=src.slice(i).match(new RegExp('^'+r.re.source));
+      if(m){
+        if(r.type!=='ws'){
+          const meta=TOKEN_META[r.type]||TOKEN_META.err;
+          tokens.push({type:r.type,val:m[0],pos:i,tokenName:meta.label,pattern:meta.pattern});
+        }
+        i+=m[0].length;matched=true;break;
+      }
+    }
+    if(!matched){
+      const meta=TOKEN_META.err;
+      tokens.push({type:'err',val:src[i],pos:i,tokenName:meta.label,pattern:meta.pattern});
+      i++;
+    }
+  }
+  return tokens;
+}
+
+/* ───── PARSER ───── */
+class Parser{
+  constructor(t){this.toks=t;this.pos=0;}
+  peek(){return this.toks[this.pos];}
+  next(){return this.toks[this.pos++];}
+  eat(v){if(this.peek()&&this.peek().val===v)return this.next();return null;}
+  parse(){const s=[];while(this.pos<this.toks.length){const st=this.stmt();if(st)s.push(st);}return{type:'Program',children:s};}
+  stmt(){
+    const t=this.peek();if(!t)return null;
+    if(t.type==='kw'&&['int','float','double','char','bool','string','void'].includes(t.val))return this.decl();
+    if(t.type==='kw'&&t.val==='if')return this.ifStmt();
+    if(t.type==='kw'&&t.val==='while')return this.whileStmt();
+    if(t.type==='kw'&&t.val==='for')return this.forStmt();
+    if(t.type==='kw'&&t.val==='return')return this.retStmt();
+    if(t.type==='id'){const e=this.assignOrExpr();this.eat(';');return e;}
+    this.next();return null;
+  }
+  decl(){
+    const dtype=this.next().val;
+    const name=this.peek()&&this.peek().type==='id'?this.next().val:'?';
+    let init=null;
+    if(this.peek()&&this.peek().val==='='){this.next();init=this.expr();}
+    this.eat(';');
+    return{type:'VarDecl',dtype,name,init};
+  }
+  assignOrExpr(){
+    const name=this.next().val;
+    if(this.peek()&&this.peek().val==='='){this.next();const v=this.expr();return{type:'Assign',name,value:v};}
+    if(this.peek()&&this.peek().val==='('){
+      this.eat('(');const args=[];
+      while(this.peek()&&this.peek().val!==')'){args.push(this.expr());this.eat(',');}
+      this.eat(')');return{type:'CallStmt',name,args};
+    }
+    return{type:'ExprStmt',name};
+  }
+  ifStmt(){
+    this.next();this.eat('(');const cond=this.expr();this.eat(')');
+    const body=this.block();let alt=null;
+    if(this.peek()&&this.peek().val==='else'){this.next();alt=this.block();}
+    return{type:'If',cond,body,alt};
+  }
+  whileStmt(){this.next();this.eat('(');const cond=this.expr();this.eat(')');return{type:'While',cond,body:this.block()};}
+  forStmt(){
+    this.next();this.eat('(');
+    const init=this.stmt();const cond=this.expr();this.eat(';');const upd=this.assignOrExpr();this.eat(')');
+    return{type:'For',init,cond,upd,body:this.block()};
+  }
+  retStmt(){this.next();const val=this.expr();this.eat(';');return{type:'Return',value:val};}
+  block(){
+    if(this.peek()&&this.peek().val==='{'){
+      this.eat('{');const s=[];
+      while(this.pos<this.toks.length&&this.peek()&&this.peek().val!=='}'){const st=this.stmt();if(st)s.push(st);}
+      this.eat('}');return{type:'Block',children:s};
+    }
+    return this.stmt();
+  }
+  expr(){return this.cmp();}
+  cmp(){
+    let l=this.add();
+    while(this.peek()&&['<','>','<=','>=','==','!='].includes(this.peek().val)){
+      const op=this.next().val;l={type:'BinOp',op,left:l,right:this.add()};
+    }
+    return l;
+  }
+  add(){
+    let l=this.mul();
+    while(this.peek()&&['+','-'].includes(this.peek().val)){
+      const op=this.next().val;l={type:'BinOp',op,left:l,right:this.mul()};
+    }
+    return l;
+  }
+  mul(){
+    let l=this.unary();
+    while(this.peek()&&['*','/'].includes(this.peek().val)){
+      const op=this.next().val;l={type:'BinOp',op,left:l,right:this.unary()};
+    }
+    return l;
+  }
+  unary(){
+    if(this.peek()&&['-','!'].includes(this.peek().val)){const op=this.next().val;return{type:'Unary',op,operand:this.unary()};}
+    return this.primary();
+  }
+  primary(){
+    const t=this.peek();if(!t)return{type:'Lit',val:'?'};
+    if(t.type==='num'){this.next();return{type:'Num',val:t.val};}
+    if(t.type==='str'){this.next();return{type:'Str',val:t.val};}
+    if(t.type==='kw'&&['true','false'].includes(t.val)){this.next();return{type:'Bool',val:t.val};}
+    if(t.type==='id'){
+      this.next();
+      if(this.peek()&&this.peek().val==='('){
+        this.eat('(');const args=[];
+        while(this.peek()&&this.peek().val!==')'){args.push(this.expr());if(this.peek()&&this.peek().val===',')this.eat(',');}
+        this.eat(')');return{type:'Call',name:t.val,args};
+      }
+      return{type:'Id',val:t.val};
+    }
+    if(t.val==='('){this.eat('(');const e=this.expr();this.eat(')');return e;}
+    this.next();return{type:'Lit',val:t.val};
+  }
+}
+
+/* ───── AST RENDER ───── */
+const NW=80,NH=38,HG=12,VG=46;
+function astLabel(n){
+  if(!n)return['?'];
+  const t=n.type;
+  if(t==='Program')return['Program'];
+  if(t==='VarDecl')return[`VarDecl`,`${n.dtype} ${n.name}`];
+  if(t==='Assign')return['Assign',`${n.name} =`];
+  if(t==='BinOp')return['BinOp',n.op];
+  if(t==='Unary')return['Unary',n.op];
+  if(t==='Num')return['Num',n.val];
+  if(t==='Id')return['Id',n.val];
+  if(t==='Str')return['Str',n.val];
+  if(t==='Bool')return['Bool',n.val];
+  if(t==='Call'||t==='CallStmt')return['Call',`${n.name}()`];
+  if(t==='If')return['If'];
+  if(t==='While')return['While'];
+  if(t==='For')return['For'];
+  if(t==='Return')return['Return'];
+  if(t==='Block')return['Block'];
+  if(t==='ExprStmt')return['Expr',n.name];
+  return[t];
+}
+function astCh(n){
+  if(!n)return[];
+  const t=n.type;
+  if(t==='Program')return n.children||[];
+  if(t==='VarDecl')return n.init?[n.init]:[];
+  if(t==='Assign')return[n.value].filter(Boolean);
+  if(t==='BinOp')return[n.left,n.right].filter(Boolean);
+  if(t==='Unary')return[n.operand].filter(Boolean);
+  if(t==='If')return[n.cond,n.body,n.alt].filter(Boolean);
+  if(t==='While')return[n.cond,n.body].filter(Boolean);
+  if(t==='For')return[n.init,n.cond,n.upd,n.body].filter(Boolean);
+  if(t==='Return')return[n.value].filter(Boolean);
+  if(t==='Block')return n.children||[];
+  if(t==='Call'||t==='CallStmt')return n.args||[];
+  return[];
+}
+const NC={Program:'#00d4ff',VarDecl:'#10b981',Assign:'#10b981',BinOp:'#f59e0b',Unary:'#f59e0b',Num:'#6ee7b7',Id:'#c4b5fd',Str:'#c4b5fd',Bool:'#f9a8d4',Call:'#fb923c',CallStmt:'#fb923c',If:'#94a3b8',While:'#94a3b8',For:'#94a3b8',Return:'#fb923c',Block:'#475569'};
+function layoutTree(n){
+  const ch=astCh(n);
+  if(!ch.length){n._w=NW;return;}
+  ch.forEach(layoutTree);
+  let total=ch.reduce((s,c)=>s+c._w,0)+HG*(ch.length-1);
+  n._w=Math.max(NW,total);
+  let x=0;
+  const off=(n._w-total)/2;
+  ch.forEach(c=>{c._ox=x+off;x+=c._w+HG;});
+}
+function walkTree(n,ox,oy){
+  const cx=(ox||0)+(n._ox||0);
+  const cy=(oy||0);
+  const result=[{node:n,cx,cy}];
+  for(const ch of astCh(n)){
+    const sub=walkTree(ch,cx,cy+NH+VG);
+    result.push(...sub);
+  }
+  return result;
+}
+function renderAST(ast){
+  layoutTree(ast);
+  const nodes=walkTree(ast,0,10);
+  if(!nodes.length)return'<p style="color:var(--text3);font-size:.8rem">No AST to render.</p>';
+  const minX=Math.min(...nodes.map(n=>n.cx));
+  const maxX=Math.max(...nodes.map(n=>n.cx+NW));
+  const maxY=Math.max(...nodes.map(n=>n.cy+NH));
+  const P=20,W=Math.max(600,maxX-minX+P*2),H=maxY+P*2;
+  const ox=-minX+P;
+  const nm=new Map(nodes.map(n=>[n.node,n]));
+  let edges='',nsvg='';
+  for(const{node,cx,cy}of nodes){
+    for(const ch of astCh(node)){
+      const cm=nm.get(ch);
+      if(cm){const x1=cx+NW/2+ox,y1=cy+NH,x2=cm.cx+NW/2+ox,y2=cm.cy;
+        edges+=`<path d="M${x1} ${y1} C${x1} ${(y1+y2)/2} ${x2} ${(y1+y2)/2} ${x2} ${y2}" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="1"/>`;
+      }
+    }
+  }
+  for(const{node,cx,cy}of nodes){
+    const lbl=astLabel(node);
+    const clr=NC[node.type]||'#94a3b8';
+    const rx=cx+ox,ry=cy;
+    nsvg+=`<rect x="${rx}" y="${ry}" width="${NW}" height="${NH}" rx="5" fill="${clr}14" stroke="${clr}" stroke-width=".8"/>`;
+    if(lbl.length===1){
+      nsvg+=`<text x="${rx+NW/2}" y="${ry+NH/2}" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" fill="${clr}" font-family="JetBrains Mono,monospace">${esc(lbl[0])}</text>`;
+    }else{
+      nsvg+=`<text x="${rx+NW/2}" y="${ry+12}" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="600" fill="${clr}" font-family="JetBrains Mono,monospace">${esc(lbl[0])}</text>`;
+      nsvg+=`<text x="${rx+NW/2}" y="${ry+25}" text-anchor="middle" dominant-baseline="central" font-size="9" fill="${clr}" opacity=".75" font-family="JetBrains Mono,monospace">${esc(lbl[1])}</text>`;
+    }
+  }
+  return`<div class="ast-scroll"><svg class="ast-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${edges}${nsvg}</svg></div>`;
+}
+
+/* ───── SEMANTIC ───── */
+function semantic(ast){
+  const syms=[],errs=[],def=new Set();
+  function val(n){if(!n)return'—';if(n.type==='Num')return n.val;if(n.type==='Id')return n.val;if(n.type==='BinOp')return`(${val(n.left)} ${n.op} ${val(n.right)})`;if(n.type==='Call')return`${n.name}(...)`;if(n.type==='Unary')return`${n.op}${val(n.operand)}`;return'?';}
+  function walk(n){
+    if(!n)return;
+    if(n.type==='VarDecl'){
+      if(def.has(n.name))errs.push(`Redeclaration of '${n.name}'`);
+      else{def.add(n.name);syms.push({name:n.name,type:n.dtype,scope:'local',val:n.init?val(n.init):'undefined'});}
+    }
+    if(n.type==='Assign'&&!def.has(n.name))errs.push(`Undeclared variable '${n.name}'`);
+    astCh(n).forEach(walk);
+  }
+  walk(ast);
+  return{syms,errs};
+}
+
+/* ───── ICG ───── */
+let _t=0,_l=0;
+const nt=()=>`t${++_t}`,nl=()=>`L${++_l}`;
+function genICG(ast){
+  _t=0;_l=0;const tac=[];const e=s=>tac.push(s);
+  function gE(n){
+    if(!n)return'?';
+    if(n.type==='Num')return n.val;
+    if(n.type==='Id')return n.val;
+    if(n.type==='Str')return n.val;
+    if(n.type==='Bool')return n.val;
+    if(n.type==='BinOp'){const l=gE(n.left),r=gE(n.right),t=nt();e(`${t} = ${l} ${n.op} ${r}`);return t;}
+    if(n.type==='Unary'){const a=gE(n.operand),t=nt();e(`${t} = ${n.op}${a}`);return t;}
+    if(n.type==='Call'){n.args.map(gE).forEach(a=>e(`param ${a}`));const t=nt();e(`${t} = call ${n.name}, ${n.args.length}`);return t;}
+    return'?';
+  }
+  function gS(n){
+    if(!n)return;
+    if(n.type==='VarDecl'){if(n.init){const v=gE(n.init);e(`${n.name} = ${v}`);}else e(`; declare ${n.dtype} ${n.name}`);}
+    else if(n.type==='Assign'){e(`${n.name} = ${gE(n.value)}`);}
+    else if(n.type==='Return'){e(`return ${gE(n.value)}`);}
+    else if(n.type==='CallStmt'){n.args.map(gE).forEach(a=>e(`param ${a}`));e(`call ${n.name}, ${n.args.length}`);}
+    else if(n.type==='If'){
+      const c=gE(n.cond),lf=nl(),le=nl();
+      e(`if_false ${c} goto ${lf}`);gS(n.body);
+      if(n.alt){e(`goto ${le}`);e(`${lf}:`);gS(n.alt);e(`${le}:`);}else e(`${lf}:`);
+    }
+    else if(n.type==='While'){const ls=nl(),le=nl();e(`${ls}:`);const c=gE(n.cond);e(`if_false ${c} goto ${le}`);gS(n.body);e(`goto ${ls}`);e(`${le}:`);}
+    else if(n.type==='For'){gS(n.init);const ls=nl(),le=nl();e(`${ls}:`);const c=gE(n.cond);e(`if_false ${c} goto ${le}`);gS(n.body);gS(n.upd);e(`goto ${ls}`);e(`${le}:`);}
+    else if(n.type==='Block')n.children.forEach(gS);
+    else if(n.type==='Program')n.children.forEach(gS);
+  }
+  gS(ast);return tac;
+}
+
+function tacToQuads(tac){
+  return tac.map((l,i)=>{
+    let op='',a1='',a2='',res='';
+    const m1=l.match(/^(\w+)\s*=\s*([\w.]+)\s*([+\-*\/<>!=&|]+)\s*([\w.]+)$/);
+    const m3=l.match(/^(\w+)\s*=\s*([\w."']+(?:\s*\.\s*[\w."']+)*)$/);
+    const m4=l.match(/^if_false\s+(\S+)\s+goto\s+(\S+)$/);
+    const m5=l.match(/^goto\s+(\S+)$/);
+    const m6=l.match(/^(\w+):$/);
+    const m7=l.match(/^return\s+(.+)$/);
+    const m8=l.match(/^(\w+)\s*=\s*call\s+(\w+),\s*(\d+)$/);
+    const m8b=l.match(/^call\s+(\w+),\s*(\d+)$/);
+    const m9=l.match(/^param\s+(.+)$/);
+    if(m1){op=m1[3];a1=m1[2];a2=m1[4];res=m1[1];}
+    else if(m4){op='if_false';a1=m4[1];a2=m4[2];}
+    else if(m5){op='goto';a1=m5[1];}
+    else if(m6){op='label';res=m6[1];}
+    else if(m7){op='return';a1=m7[1];}
+    else if(m8){op='call';a1=m8[2];a2=m8[3];res=m8[1];}
+    else if(m8b){op='call';a1=m8b[1];a2=m8b[2];}
+    else if(m9){op='param';a1=m9[1];}
+    else if(m3){op='=';a1=m3[2];res=m3[1];}
+    else{op=l;}
+    return{i:i+1,op,a1,a2,res};
+  });
+}
+function tacToTriples(tac){
+  return tac.map((l,i)=>{
+    let op='',a1='',a2='';
+    const m1=l.match(/^(\w+)\s*=\s*([\w.]+)\s*([+\-*\/<>!=&|]+)\s*([\w.]+)$/);
+    const m3=l.match(/^(\w+)\s*=\s*([\w."']+)$/);
+    const m4=l.match(/^if_false\s+(\S+)\s+goto\s+(\S+)$/);
+    const m5=l.match(/^goto\s+(\S+)$/);
+    const m6=l.match(/^(\w+):$/);
+    const m7=l.match(/^return\s+(.+)$/);
+    const m8=l.match(/^(\w+)\s*=\s*call\s+(\w+),\s*(\d+)$/);
+    const m8b=l.match(/^call\s+(\w+),\s*(\d+)$/);
+    const m9=l.match(/^param\s+(.+)$/);
+    if(m1){op=m1[3];a1=m1[2];a2=m1[4];}
+    else if(m4){op='if_false';a1=m4[1];a2=m4[2];}
+    else if(m5){op='goto';a1=m5[1];}
+    else if(m6){op='label';a1=m6[1];}
+    else if(m7){op='return';a1=m7[1];}
+    else if(m8){op='call';a1=m8[2];a2=m8[3];}
+    else if(m8b){op='call';a1=m8b[1];a2=m8b[2];}
+    else if(m9){op='param';a1=m9[1];}
+    else if(m3){op='=';a1=m3[2];}
+    else{op=l;}
+    return{i:i+1,op,a1,a2};
+  });
+}
+
+/* ───── OPTIMIZE ───── */
+function optimize(tac){
+  const before=[...tac];
+  let after=[...tac];
+  const changes=[];
+  after=after.map(l=>{
+    const m=l.match(/^(\w+)\s*=\s*(-?[\d.]+)\s*([+\-*\/])\s*(-?[\d.]+)$/);
+    if(m){
+      const a=parseFloat(m[2]),b=parseFloat(m[4]),op=m[3];
+      let r;if(op==='+')r=a+b;else if(op==='-')r=a-b;else if(op==='*')r=a*b;else if(op==='/')r=b!==0?a/b:null;
+      if(r!=null){const rv=Number.isInteger(r)?r:+r.toFixed(4);changes.push(`${m[1]} = ${m[2]} ${op} ${m[4]}  →  ${m[1]} = ${rv}`);return`${m[1]} = ${rv}   ; folded`;}
+    }
+    return l;
+  });
+  // Remove duplicate labels
+  const cleaned=[];
+  for(let i=0;i<after.length;i++){
+    if(i>0&&/^L\d+:$/.test(after[i])&&/^L\d+:$/.test(after[i-1]))continue;
+    cleaned.push(after[i]);
+  }
+  return{before,after:cleaned,changes};
+}
+
+/* ───── TARGET CODE ───── */
+function genTarget(tac){
+  const asm=['; Target: x86-64 NASM Assembly','','section .data','  ; (global variables here)','','section .text','  global main','','main:','  push  rbp','  mov   rbp, rsp','  sub   rsp, 64   ; allocate stack frame',''];
+  const vmap={};let off=8;
+  const va=v=>{if(!vmap[v]){vmap[v]=-off;off+=8;}return`[rbp${vmap[v]}]`;};
+  const ic=v=>/^-?[\d.]+$/.test(v);
+  const rv=v=>{if(!v)return'0';if(ic(v))return v;return va(v);};
+  for(const l of tac){
+    const m1=l.match(/^(\w+)\s*=\s*(\S+)\s*([+\-*\/])\s*(\S+)/);
+    const m3=l.match(/^(\w+)\s*=\s*([\w."']+)\s*(?:;.*)?$/);
+    const m4=l.match(/^if_false\s+(\S+)\s+goto\s+(\S+)/);
+    const m5=l.match(/^goto\s+(\S+)/);
+    const m6=l.match(/^(\w+):$/);
+    const m7=l.match(/^return\s+(.+)/);
+    const m8=l.match(/^(\w+)\s*=\s*call\s+(\w+)/);
+    const m8b=l.match(/^call\s+(\w+)/);
+    const m9=l.match(/^param\s+(.+)/);
+    asm.push(`  ; ${l}`);
+    if(m1){
+      const op=m1[3];
+      if(ic(m1[2]))asm.push(`  mov   rax, ${m1[2]}`);else asm.push(`  mov   rax, ${va(m1[2])}`);
+      if(ic(m1[4]))asm.push(`  mov   rbx, ${m1[4]}`);else asm.push(`  mov   rbx, ${va(m1[4])}`);
+      if(op==='+')asm.push('  add   rax, rbx');
+      else if(op==='-')asm.push('  sub   rax, rbx');
+      else if(op==='*')asm.push('  imul  rax, rbx');
+      else if(op==='/')asm.push('  cqo','  idiv  rbx');
+      else if(['<','>','<=','>=','==','!='].includes(op)){asm.push('  cmp   rax, rbx');const jmap={'<':'jl','>':'jg','<=':'jle','>=':'jge','==':'je','!=':"jne"};asm.push(`  ${jmap[op]||'jmp'}   .cond_true`);}
+      asm.push(`  mov   ${va(m1[1])}, rax`);
+    }else if(m4){
+      asm.push(`  mov   rax, ${rv(m4[1])}`);asm.push('  test  rax, rax');asm.push(`  jz    .${m4[2]}`);
+    }else if(m5){asm.push(`  jmp   .${m5[1]}`);}
+    else if(m6){asm.push(`\n.${m6[1]}:`);}
+    else if(m7){if(ic(m7[1]))asm.push(`  mov   rax, ${m7[1]}`);else asm.push(`  mov   rax, ${va(m7[1])}`);asm.push('  leave','  ret');}
+    else if(m9){asm.push(`  push  ${rv(m9[1])}`);}
+    else if(m8){asm.push(`  call  ${m8[2]}`);asm.push(`  mov   ${va(m8[1])}, rax`);}
+    else if(m8b){asm.push(`  call  ${m8b[1]}`);}
+    else if(m3&&!l.startsWith(';')){
+      if(ic(m3[2]))asm.push(`  mov   rax, ${m3[2]}`);else asm.push(`  mov   rax, ${va(m3[2])}`);
+      asm.push(`  mov   ${va(m3[1])}, rax`);
+    }
+    asm.push('');
+  }
+  asm.push('  xor   rax, rax   ; exit code 0','  leave','  ret');
+  return asm;
+}
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+/* ───── COMPILE ───── */
+function compile(){
+  const src=srcEl.value.trim();
+  if(!src){setStatus('idle','No source');return;}
+  const btn=document.getElementById('compileBtn');
+  btn.disabled=true;btn.textContent='Compiling…';
+  setStatus('idle','Compiling…');
+  setTimeout(()=>{
+    try{
+      const toks=tokenize(src);
+      const errToks=toks.filter(t=>t.type==='err');
+      document.getElementById('statusTokens').textContent=`${toks.length} tokens`;
+
+      let ast;
+      try{ast=new Parser([...toks]).parse();}catch(e){ast={type:'Program',children:[]};}
+
+      const{syms,errs}=semantic(ast);
+      const tac=genICG(ast);
+      const quads=tacToQuads(tac);
+      const triples=tacToTriples(tac);
+      const{before,after,changes}=optimize(tac);
+      const asm=genTarget(after);
+
+      const PHASES=[
+        {
+          cls:'ph1',num:'01',name:'Lexical Analysis',desc:'Tokenization',
+          content:()=>{
+            const typeClr={kw:'#67e8f9',id:'#6ee7b7',num:'#fcd34d',op:'#f9a8d4',punc:'#94a3b8',str:'#c4b5fd',sym:'#fb923c',err:'#fca5a5'};
+            const typeBg={kw:'rgba(0,212,255,.08)',id:'rgba(16,185,129,.08)',num:'rgba(245,158,11,.08)',op:'rgba(236,72,153,.08)',punc:'rgba(148,163,184,.08)',str:'rgba(124,58,237,.08)',sym:'rgba(251,146,60,.08)',err:'rgba(239,68,68,.1)'};
+            const rows=toks.map((t,i)=>{
+              const clr=typeClr[t.type]||'#94a3b8';
+              const bg=typeBg[t.type]||'rgba(148,163,184,.08)';
+              return`<tr>
+                <td style="color:var(--text3);text-align:center">${i+1}</td>
+                <td><code style="color:${clr};background:${bg};padding:2px 8px;border-radius:4px;font-size:.78rem">${esc(t.val)}</code></td>
+                <td><span style="color:${clr};font-weight:600;font-size:.72rem;letter-spacing:.06em">${esc(t.tokenName)}</span></td>
+                <td style="color:var(--text3);font-size:.72rem;font-family:var(--mono)">${esc(t.pattern)}</td>
+              </tr>`;
+            }).join('');
+            const legendItems=[
+              ['kw','KEYWORD','int, float, if, while…'],
+              ['id','IDENTIFIER','variable/function names'],
+              ['num','NUMBER','integer or float literal'],
+              ['op','OPERATOR','arithmetic/relational/logical'],
+              ['punc','PUNCTUATION','{ } ( ) [ ] ; ,'],
+              ['str','STRING','quoted string literal'],
+              ['sym','SYMBOL',"# ' . \" ; special/preprocessor"],
+              ['err','ERROR','unrecognised character'],
+            ];
+            const lg=legendItems.map(([c,l,ex])=>{
+              const clr=typeClr[c]||'#94a3b8';
+              const bg=typeBg[c]||'rgba(148,163,184,.08)';
+              return`<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border)">
+                <span style="width:90px;color:${clr};font-size:.68rem;font-weight:600;letter-spacing:.06em;flex-shrink:0">${l}</span>
+                <span style="color:var(--text3);font-size:.7rem;flex:1">${ex}</span>
+                <code style="color:${clr};background:${bg};padding:1px 6px;border-radius:3px;font-size:.65rem">${c}</code>
+              </div>`;
+            }).join('');
+            return`<div style="display:flex;align-items:center;gap:.75rem;margin-bottom:.75rem;flex-wrap:wrap">
+              <div class="section-label" style="margin:0">Token Table · ${toks.length} tokens</div>
+              ${errToks.length?`<span class="badge badge-err">✗ ${errToks.length} error(s)</span>`:'<span class="badge badge-ok">✓ No errors</span>'}
+            </div>
+            <div style="overflow:auto;max-height:340px;border-radius:6px;border:1px solid var(--border)">
+              <table class="data-table" style="width:100%">
+                <thead style="position:sticky;top:0;z-index:5;background:var(--panel)">
+                  <tr>
+                    <th style="width:36px;text-align:center">#</th>
+                    <th style="width:130px">Lexeme</th>
+                    <th style="width:130px">Token</th>
+                    <th>Pattern (Regular Expression / Rule)</th>
+                  </tr>
+                </thead>
+                <tbody>${rows||'<tr><td colspan="4" style="text-align:center;color:var(--text3);padding:1rem">No tokens found</td></tr>'}</tbody>
+              </table>
+            </div>
+            <div class="sep"></div>
+            <div class="section-label">Token Type Legend</div>
+            <div style="border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem">${lg}</div>`;
+          }
+        },
+        {
+          cls:'ph2',num:'02',name:'Syntax Analysis',desc:'Abstract Syntax Tree',
+          content:()=>`<div class="section-label">Abstract Syntax Tree (Parse Tree)</div>${renderAST(ast)}`
+        },
+        {
+          cls:'ph3',num:'03',name:'Semantic Analysis',desc:'Symbol Table · Type Check',
+          content:()=>{
+            let h=`<div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem">
+              <span class="badge ${errs.length?'badge-err':'badge-ok'}">${errs.length?`✗ ${errs.length} error(s)`:'✓ Semantically valid'}</span>
+            </div>
+            <div class="section-label">Symbol Table · ${syms.length} entries</div>`;
+            if(syms.length){
+              h+=`<table class="data-table"><thead><tr><th>#</th><th>Name</th><th>Type</th><th>Scope</th><th>Initial Value</th></tr></thead><tbody>`;
+              h+=syms.map((s,i)=>`<tr><td>${i+1}</td><td style="color:#c4b5fd">${esc(s.name)}</td><td style="color:#67e8f9">${esc(s.type)}</td><td style="color:#94a3b8">${esc(s.scope)}</td><td style="color:#fcd34d">${esc(s.val)}</td></tr>`).join('');
+              h+=`</tbody></table>`;
+            }else h+=`<p style="color:var(--text3);font-size:.8rem">No variable declarations found.</p>`;
+            if(errs.length){h+=`<div class="sep"></div><div class="section-label">Errors</div>`;h+=errs.map(e=>`<div class="err-line">✗ ${esc(e)}</div>`).join('');}
+            return h;
+          }
+        },
+        {
+          cls:'ph4',num:'04',name:'Intermediate Code Generation',desc:'TAC · Quadruples · Triples',
+          content:()=>{
+            const tacHTML=tac.map((l,i)=>`<span class="line-num-code">${String(i+1).padStart(3)}</span>${esc(l)}`).join('\n');
+            const qHTML=`<table class="data-table"><thead><tr><th>#</th><th>Op</th><th>Arg1</th><th>Arg2</th><th>Result</th></tr></thead><tbody>${quads.map(q=>`<tr><td style="color:var(--text3)">${q.i}</td><td style="color:#fb923c">${esc(q.op)}</td><td style="color:#fcd34d">${esc(q.a1)}</td><td style="color:#fcd34d">${esc(q.a2)}</td><td style="color:#6ee7b7">${esc(q.res)}</td></tr>`).join('')}</tbody></table>`;
+            const trHTML=`<table class="data-table"><thead><tr><th>#</th><th>Op</th><th>Arg1</th><th>Arg2</th></tr></thead><tbody>${triples.map(t=>`<tr><td style="color:var(--text3)">(${t.i})</td><td style="color:#fb923c">${esc(t.op)}</td><td style="color:#fcd34d">${esc(t.a1)}</td><td style="color:#fcd34d">${esc(t.a2)}</td></tr>`).join('')}</tbody></table>`;
+            return`<div class="tab-row">
+              <button class="tab-btn active" onclick="switchTab(this,'tac4')">Three-Address Code</button>
+              <button class="tab-btn" onclick="switchTab(this,'quad4')">Quadruple Table</button>
+              <button class="tab-btn" onclick="switchTab(this,'tri4')">Triple Table</button>
+            </div>
+            <div class="tab-content active" id="tab-tac4"><div class="section-label">Three-Address Code · ${tac.length} instructions</div><div class="code-pre">${tacHTML||'(empty)'}</div></div>
+            <div class="tab-content" id="tab-quad4"><div class="section-label">Quadruple representation</div>${qHTML}</div>
+            <div class="tab-content" id="tab-tri4"><div class="section-label">Triple representation (implicit result refs)</div>${trHTML}</div>`;
+          }
+        },
+        {
+          cls:'ph5',num:'05',name:'Code Optimization',desc:'Constant Folding · DCE',
+          content:()=>{
+            const changed=changes.length>0;
+            return`<div style="margin-bottom:.75rem">
+              <span class="badge ${changed?'badge-ok':'badge-warn'}">${changed?`✓ ${changes.length} optimization(s) applied`:'No optimizations found'}</span>
+            </div>
+            ${changed?`<div class="section-label">Optimizations Applied</div>
+            <div class="code-pre" style="max-height:100px">${changes.map(esc).join('\n')}</div>
+            <div class="sep"></div>`:''}
+            <div class="diff-grid">
+              <div class="diff-before"><div class="diff-label">Before</div><div class="code-pre">${before.map((l,i)=>`<span class="line-num-code">${i+1}</span>${esc(l)}`).join('\n')||'(empty)'}</div></div>
+              <div class="diff-after"><div class="diff-label">After</div><div class="code-pre">${after.map((l,i)=>`<span class="line-num-code">${i+1}</span>${esc(l)}`).join('\n')||'(empty)'}</div></div>
+            </div>`;
+          }
+        },
+        {
+          cls:'ph6',num:'06',name:'Target Code Generation',desc:'x86-64 Assembly',
+          content:()=>`<div class="section-label">x86-64 NASM Assembly · ${asm.filter(l=>l.trim()&&!l.trim().startsWith(';')).length} instructions</div>
+<div class="code-pre">${asm.map(esc).join('\n')}</div>`,
+        }
+      ];
+
+      const pills=PHASES.map((p,i)=>`<span class="ph-pill" style="background:rgba(255,255,255,.04);border-color:var(--border2);color:var(--text3)" onclick="scrollToPhase(${i})">${p.num}</span>`).join('');
+      document.getElementById('phasePills').innerHTML=pills;
+
+      document.getElementById('phasesBody').innerHTML=PHASES.map((p,i)=>`
+        <div class="phase-card ${p.cls}" id="phase-card-${i}">
+          <div class="phase-head" onclick="togglePhase(${i})">
+            <div class="ph-num">${p.num}</div>
+            <div class="ph-name">${p.name}</div>
+            <div class="ph-desc">${p.desc}</div>
+            <div class="ph-arrow open" id="arrow-${i}">▶</div>
+          </div>
+          <div class="phase-body-inner open" id="body-${i}">${p.content()}</div>
+        </div>`).join('');
+
+      setStatus('ok',`Compiled · ${toks.length} tokens · ${syms.length} symbols · ${tac.length} TAC lines`);
+    }catch(err){
+      setStatus('err',`Error: ${err.message}`);
+    }
+    btn.disabled=false;btn.textContent='⚡ Compile';
+  },50);
+}
+
+function togglePhase(i){
+  const b=document.getElementById(`body-${i}`);
+  const a=document.getElementById(`arrow-${i}`);
+  b.classList.toggle('open');
+  a.classList.toggle('open',b.classList.contains('open'));
+}
+function scrollToPhase(i){
+  document.getElementById(`phase-card-${i}`)?.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function switchTab(btn,id){
+  const container=btn.closest('.phase-body-inner');
+  container.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  container.querySelectorAll('.tab-content').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');
+  container.querySelector('#tab-'+id)?.classList.add('active');
+}
+function setStatus(type,msg){
+  const dot=document.getElementById('statusDot');
+  dot.className='status-dot '+type;
+  document.getElementById('statusText').textContent=msg;
+}
+
+// Load a sample on start
+loadSample('basic');
+</script>
+</body>
+</html>
